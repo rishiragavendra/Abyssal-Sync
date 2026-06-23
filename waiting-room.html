@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Abyssal Sync - Waiting Room</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="navbar">
+        <div class="logo-container">🌌 Abyssal Sync</div>
+        <div id="clock" style="color:var(--text-neon-cyan); font-weight:bold; font-size:1.2rem; text-shadow:0 0 10px rgba(34,211,238,0.4)">00:00:00 PM</div>
+        <div class="live-indicator"><div class="live-dot"></div> MONITOR ACTIVE</div>
+    </div>
+
+    <div class="main-content" style="max-width:1200px; margin:0 auto; width:100%;">
+        <div class="metrics-row" style="grid-template-columns: 1.5fr 1fr 1fr; gap:2rem;">
+            <div class="panel-card active-glow" style="text-align:center;">
+                <div class="card-title">▶ NOW SERVING INDEX</div>
+                <div class="digital-token" id="tToken">000</div>
+                <div class="patient-subname" id="tName">Awaiting server callback Matrix...</div>
+            </div>
+            <div class="panel-card" style="text-align:center;">
+                <div class="card-title">TOTAL PATIENTS WAITING</div>
+                <div style="font-size:3.5rem; font-weight:bold; margin:0.5rem 0; color:var(--text-white);" id="tCount">0</div>
+                <div style="color:var(--text-muted); font-size:0.8rem;">active queue line elements</div>
+            </div>
+            <div class="panel-card" style="text-align:center;">
+                <div class="card-title">YOUR INTENDED WAIT (NEXT)</div>
+                <div style="font-size:2.8rem; font-weight:bold; margin:0.5rem 0; color:var(--text-neon-cyan);" id="tWait">--</div>
+                <div style="color:var(--text-muted); font-size:0.8rem;" id="tMsg">matrix pipeline clear</div>
+            </div>
+        </div>
+
+        <div class="panel-card">
+            <div class="card-title" style="color:var(--text-neon-purple)">Upcoming Real-Time Queue Grid</div>
+            <div id="grid" style="display:flex; flex-wrap:wrap; gap:1.5rem; margin-top:1rem;"></div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        setInterval(() => { document.getElementById('clock').innerText = new Date().toLocaleTimeString(); }, 1000);
+
+        socket.emit('join_clinic', "main_hub");
+        socket.on('queue_state', updateUi);
+        socket.on('queue_updated', updateUi);
+
+        function updateUi(c) {
+            const waiting = c.queue.filter(p => p.status === 'waiting');
+            const serving = c.queue.find(p => p.status === 'serving');
+
+            document.getElementById('tToken').innerText = serving ? String(serving.tokenNumber).padStart(3,'0') : '---';
+            document.getElementById('tName').innerText = serving ? serving.name : 'Waiting for call signal...';
+            document.getElementById('tCount').innerText = waiting.length;
+
+            if(waiting.length > 0) {
+                document.getElementById('tWait').innerText = `~${c.currentAverageConsultationTime} min`;
+                document.getElementById('tMsg').innerText = `target position: token #${String(waiting[0].tokenNumber).padStart(3,'0')}`;
+            } else {
+                document.getElementById('tWait').innerText = "—";
+                document.getElementById('tMsg').innerText = "matrix pipeline clear";
+            }
+
+            const grid = document.getElementById('grid');
+            grid.innerHTML = "";
+            if(waiting.length === 0) { grid.innerHTML = `<div style="color:var(--text-muted); padding:2rem; width:100%; text-align:center;">🪑 Waiting room grid structure empty</div>`; return; }
+
+            waiting.forEach((p, idx) => {
+                const card = document.createElement('div');
+                card.style = "background:rgba(20, 10, 40, 0.6); border:1px solid var(--border-dim); border-radius:12px; padding:1.2rem; min-width:230px; display:flex; justify-content:space-between; align-items:center; box-shadow: inset 0 0 10px rgba(168,85,247,0.05);";
+                card.innerHTML = `
+                    <div>
+                        <h4 style="color:var(--text-neon-cyan); font-size:1.5rem; text-shadow:0 0 5px rgba(34,211,238,0.2);">${String(p.tokenNumber).padStart(3,'0')}</h4>
+                        <div style="color:var(--text-white); font-size:0.9rem; margin-top:4px; font-weight:bold;">${p.name}</div>
+                        <div style="color:var(--accent-orange); font-size:0.75rem; margin-top:4px;">~${idx * c.currentAverageConsultationTime} min wait</div>
+                    </div>
+                    <div style="background:var(--bg-input); font-size:0.75rem; padding:4px 10px; border-radius:6px; border:1px solid var(--border-dim); color:var(--text-neon-purple); font-weight:bold;">#${idx+1}</div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+    </script>
+</body>
+</html>

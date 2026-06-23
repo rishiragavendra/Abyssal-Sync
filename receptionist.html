@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Abyssal Sync - Reception</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="navbar">
+        <div class="logo-container">🌌 Abyssal Sync <span class="tag">RECEPTION CONSOLE</span></div>
+        <div class="live-indicator"><div class="live-dot"></div> Matrix Active</div>
+    </div>
+
+    <div class="dashboard-layout">
+        <div class="sidebar-control">
+            <div class="panel-card active-glow" style="padding:1rem; text-align:center;">
+                <div class="card-title" style="margin:0;">Now Serving Token</div>
+                <div class="digital-token" id="receptionServing" style="font-size:2.8rem;">---</div>
+            </div>
+            <div class="panel-card">
+                <button class="cyber-btn" style="width:100%;" onclick="triggerNext()">📢 Call Next Token</button>
+            </div>
+            <div class="panel-card">
+                <div class="card-title">➕ Register Patient</div>
+                <div class="form-group" style="margin-bottom:1rem;">
+                    <input type="text" id="pname" placeholder="Enter full name..." autocomplete="off">
+                </div>
+                <button class="cyber-btn neon" style="width:100%;" onclick="addPatient()">Inject to Queue</button>
+            </div>
+            <div class="panel-card">
+                <div class="card-title">⏱️ Interval Setup</div>
+                <div class="form-group" style="flex-direction:row; align-items:center; margin-bottom:10px;">
+                    <input type="number" id="timeConfig" value="10" style="width:70px; text-align:center;">
+                    <span style="font-size:0.8rem; color:var(--text-muted); margin-left:10px;">mins per slot</span>
+                </div>
+                <button class="cyber-btn neon" style="width:100%;" onclick="updateTime()">Sync Time Matrix</button>
+            </div>
+            <button class="cyber-btn danger" style="margin-top:auto;" onclick="resetAll()">🗑️ Purge Matrix State</button>
+        </div>
+
+        <div class="main-content">
+            <div class="metrics-row">
+                <div class="panel-card"><div class="card-title">Waiting In Line</div><h2 id="mWaiting">0</h2></div>
+                <div class="panel-card"><div class="card-title">Served Today</div><h2 id="mServed">0</h2></div>
+                <div class="panel-card"><div class="card-title">Pending Up Next</div><h2 id="mNext">--</h2></div>
+            </div>
+            <div class="panel-card">
+                <table class="queue-table">
+                    <thead>
+                        <tr><th>Token</th><th>Patient Identifier</th><th>Position</th><th>Est. Wait Time</th><th>State</th></tr>
+                    </thead>
+                    <tbody id="receptionTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const cid = "main_hub";
+        socket.emit('join_clinic', cid);
+        socket.on('queue_state', render);
+        socket.on('queue_updated', render);
+
+        function addPatient() {
+            const el = document.getElementById('pname');
+            if(el.value.trim()) { socket.emit('add_patient', { clinicId: cid, name: el.value }); el.value=""; }
+        }
+        function triggerNext() { socket.emit('next_patient', { clinicId: cid }); }
+        function updateTime() { socket.emit('set_custom_time', { clinicId: cid, time: parseInt(document.getElementById('timeConfig').value) }); }
+        function resetAll() { if(confirm("Purge system cache matrix?")) socket.emit('reset_all_state', { clinicId: cid }); }
+
+        function render(c) {
+            document.getElementById('timeConfig').value = c.currentAverageConsultationTime;
+            const waiting = c.queue.filter(p => p.status === 'waiting');
+            const served = c.queue.filter(p => p.status === 'completed');
+            const serving = c.queue.find(p => p.status === 'serving');
+
+            document.getElementById('receptionServing').innerText = serving ? String(serving.tokenNumber).padStart(3,'0') : '---';
+            document.getElementById('mWaiting').innerText = waiting.length;
+            document.getElementById('mServed').innerText = served.length;
+            document.getElementById('mNext').innerText = waiting.length > 0 ? String(waiting[0].tokenNumber).padStart(3,'0') : '--';
+
+            const tbody = document.getElementById('receptionTable');
+            tbody.innerHTML = "";
+            
+            const active = c.queue.filter(p => p.status !== 'completed');
+            let waitAccumulator = 0;
+            active.forEach(p => {
+                let est = "0 mins";
+                if(p.status === 'waiting') { est = `${waitAccumulator} mins`; waitAccumulator += c.currentAverageConsultationTime; }
+                else if(p.status === 'serving') { est = "Active Serving"; waitAccumulator += c.currentAverageConsultationTime; }
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="color:var(--text-neon-cyan); font-weight:bold;">${String(p.tokenNumber).padStart(3,'0')}</td>
+                    <td>${p.name}</td>
+                    <td>${p.status === 'waiting' ? waiting.indexOf(p)+1 : '-'}</td>
+                    <td style="color:var(--accent-orange);">${est}</td>
+                    <td style="color:var(--text-neon-purple); font-weight:bold; font-size:0.85rem;">${p.status.toUpperCase()}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
