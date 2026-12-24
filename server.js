@@ -84,11 +84,14 @@ io.on('connection', (socket) => {
 });
 
 // Port Binding & DB Connection Protocol
-mongoose.connect('mongodb://127.0.0.1:27017/queuecure')
-    .then(() => { databaseRunning = true; console.log("✅ MongoDB Connected Database Layer."); })
-    .catch(() => { console.log("⚠️ Running in-memory runtime engine mode (No Local Mongo Needed)."); })
-    .finally(() => {
-        server.listen(5000, () => {
-            console.log("🚀 Server running on http://localhost:5000");
-        });
-    });
+// On Vercel there is no local MongoDB, so the memory store is used unless MONGODB_URI is set.
+const PORT = process.env.PORT || 5000;
+const MONGO = process.env.MONGODB_URI || (process.env.VERCEL ? '' : 'mongodb://127.0.0.1:27017/queuecure');
+if (MONGO) {
+    mongoose.connect(MONGO, { serverSelectionTimeoutMS: 4000 })
+        .then(() => { databaseRunning = true; console.log("MongoDB connected."); })
+        .catch(() => { console.log("MongoDB not found, using the memory store."); });
+}
+server.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+});
